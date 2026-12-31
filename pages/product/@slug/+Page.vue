@@ -116,14 +116,14 @@
                   <div class="grid gap-2 text-sm font-medium">
                     <span>{{ messages.productCheckout.discountCode }}</span>
                     <div class="flex gap-2">
-                      <Input v-model="discountCode" autocomplete="off" :disabled="isWholesaleApplied" @keydown.enter.prevent="onApplyDiscount" />
+                      <Input v-model="discountCode" autocomplete="off" :placeholder="messages.productCheckout.discountCodePlaceholder" :disabled="isWholesaleApplied" @keydown.enter.prevent="onApplyDiscount" />
                       <Button type="button" variant="outline" :disabled="isWholesaleApplied || discountApplying || !discountCode.trim()" @click="onApplyDiscount">{{ discountApplying ? messages.productCheckout.applyingDiscount : messages.productCheckout.applyDiscount }}</Button>
                     </div>
                     <p v-if="isWholesaleApplied" class="text-xs font-normal text-muted-foreground">{{ messages.productCheckout.wholesaleNoDiscountStack }}</p>
                   </div>
                   <div v-if="discountPreview" class="grid gap-1 rounded-md border bg-muted/30 p-3 text-sm"><div class="flex justify-between gap-4"><span class="text-muted-foreground">{{ messages.productCheckout.originalAmount }}</span><span>{{ discountPreview.originalAmount }}</span></div><div class="flex justify-between gap-4"><span class="text-muted-foreground">{{ t(messages.productCheckout.appliedDiscount, { code: discountPreview.code }) }}</span><span class="text-destructive">-{{ discountPreview.discountAmount }}</span></div><div class="flex justify-between gap-4 border-t pt-2 font-medium"><span>{{ messages.productCheckout.amountDue }}</span><span>{{ discountPreview.finalAmount }}<CurrencyHint /></span></div></div>
                   <div v-else-if="isWholesaleApplied || safeQuantity > 1" class="grid gap-1 rounded-md border bg-muted/30 p-3 text-sm"><div class="flex justify-between gap-4"><span class="text-muted-foreground">{{ messages.productCheckout.unitPriceLabel }}</span><span class="tabular-nums">{{ activeUnitPriceText }}</span></div><div class="flex justify-between gap-4 border-t pt-2 font-medium"><span>{{ messages.productCheckout.amountDue }}</span><span class="tabular-nums">{{ subtotalText }}<CurrencyHint /></span></div></div>
-                  <label class="grid gap-2 text-sm font-medium">{{ messages.productCheckout.buyerNote }}<Textarea v-model="buyerNote" rows="3" /></label>
+                  <label class="grid gap-2 text-sm font-medium">{{ messages.productCheckout.buyerNote }}<Textarea v-model="buyerNote" rows="3" :placeholder="messages.productCheckout.buyerNotePlaceholder" /></label>
                   <div v-if="data.customFields.length" class="grid gap-3">
                     <p class="text-sm font-medium">{{ messages.productCheckout.customFieldsTitle }}</p>
                     <label v-for="field in data.customFields" :key="field.id" class="grid gap-2 text-sm font-medium">
