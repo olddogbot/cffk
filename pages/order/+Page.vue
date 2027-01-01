@@ -120,7 +120,7 @@
                 <AlertDescription>{{ messages.guestOrders.detail.awaitingDeliveryDescription }}</AlertDescription>
               </Alert>
             </CardContent>
-            <CardFooter v-if="result.paymentStatus === 'UNPAID'" class="justify-end gap-2 border-t pt-5">
+            <CardFooter v-if="result.status === 'PENDING' && result.paymentStatus === 'UNPAID'" class="justify-end gap-2 border-t pt-5">
               <Button v-if="result.status === 'PENDING'" type="button" variant="outline" :disabled="cancellingOrder" @click="cancelDialogOpen = true">{{ messages.guestOrders.cancel.action }}</Button>
               <Button v-if="isFaceToFacePayment" as-child><a :href="`/checkout?orderNo=${encodeURIComponent(result.orderNo)}`">{{ messages.guestOrders.payment.goToPayment }}</a></Button><Button v-else :disabled="resumingPayment" @click="resumePayment">{{ resumingPayment ? messages.guestOrders.payment.generating : messages.guestOrders.payment.resume }}</Button>
             </CardFooter>
