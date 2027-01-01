@@ -5,6 +5,7 @@ import { order } from "@/database/drizzle/schema";
 import { appError } from "@/lib/app-error";
 import { formatMinor, isCurrencyCode } from "@/lib/money";
 import { PaymentFlowService } from "@/server/payment/flow-service";
+import { cancelBuyerOrder } from "@/server/order/cancel";
 import { enforceOrderRequestRateLimit } from "@/server/order/rate-limit";
 import { telefuncAction } from "@/server/telefunc-action";
 import { requireUser, type TelefuncContext } from "@/server/telefunc-context";
@@ -91,6 +92,27 @@ async function internalOnQueryOrder(input: {
   return new PaymentFlowService(context.env.DB, context.env, waitUntil).query(input.orderNo, userId, input.email);
 }
 
+async function internalOnCancelOrder(input: {
+  orderNo: string;
+  email?: string;
+}) {
+  const context = getContext<TelefuncContext>();
+  if (!context.env?.DB) appError("DATABASE_UNAVAILABLE");
+  const userId = context.user?.id ?? null;
+  await enforceOrderRequestRateLimit(context.env.DB, {
+    action: "CANCEL",
+    userId,
+    clientIp: context.clientIp,
+  });
+
+  return cancelBuyerOrder(context.env.DB, {
+    orderNo: input.orderNo,
+    ownerUserId: userId,
+    email: input.email,
+  });
+}
+
 export const onListAccountOrders = telefuncAction(internalOnListAccountOrders);
+export const onCancelOrder = telefuncAction(internalOnCancelOrder);
 export const onResumeOrderPayment = telefuncAction(internalOnResumeOrderPayment);
 export const onQueryOrder = telefuncAction(internalOnQueryOrder);

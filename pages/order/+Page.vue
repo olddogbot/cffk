@@ -120,7 +120,8 @@
                 <AlertDescription>{{ messages.guestOrders.detail.awaitingDeliveryDescription }}</AlertDescription>
               </Alert>
             </CardContent>
-            <CardFooter v-if="result.paymentStatus === 'UNPAID'" class="justify-end border-t pt-5">
+            <CardFooter v-if="result.paymentStatus === 'UNPAID'" class="justify-end gap-2 border-t pt-5">
+              <Button v-if="result.status === 'PENDING'" type="button" variant="outline" :disabled="cancellingOrder" @click="cancelDialogOpen = true">{{ messages.guestOrders.cancel.action }}</Button>
               <Button v-if="isFaceToFacePayment" as-child><a :href="`/checkout?orderNo=${encodeURIComponent(result.orderNo)}`">{{ messages.guestOrders.payment.goToPayment }}</a></Button><Button v-else :disabled="resumingPayment" @click="resumePayment">{{ resumingPayment ? messages.guestOrders.payment.generating : messages.guestOrders.payment.resume }}</Button>
             </CardFooter>
           </Card>
@@ -150,6 +151,19 @@
         </section>
       </div>
     </section>
+
+    <Dialog v-model:open="cancelDialogOpen">
+      <DialogContent :close-label="messages.common.close">
+        <DialogHeader>
+          <DialogTitle>{{ messages.guestOrders.cancel.title }}</DialogTitle>
+          <DialogDescription>{{ messages.guestOrders.cancel.description }}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose as-child><Button type="button" variant="outline" :disabled="cancellingOrder">{{ messages.guestOrders.cancel.keep }}</Button></DialogClose>
+          <Button type="button" variant="destructive" :disabled="cancellingOrder" @click="confirmCancelOrder">{{ cancellingOrder ? messages.guestOrders.cancel.cancelling : messages.guestOrders.cancel.confirm }}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
 
     <Dialog :open="clearTarget !== undefined" @update:open="open => { if (!open) clearTarget = undefined; }">
       <DialogContent :close-label="messages.common.close">
@@ -194,7 +208,7 @@ import { useStorefrontPreferences } from "@/lib/storefront-preferences";
 import { useTurnstile } from "@/lib/use-turnstile";
 import { errorCode } from "@/lib/app-error";
 import { runTelefunc, userErrorMessage } from "@/lib/telefunc-client";
-import { onQueryOrder, onResumeOrderPayment, type PublicOrder } from "@/server/order/public.telefunc";
+import { onCancelOrder, onQueryOrder, onResumeOrderPayment, type PublicOrder } from "@/server/order/public.telefunc";
 import { onSendGuestOrderRecoveryCode, onVerifyGuestOrderRecoveryCode } from "@/server/order/recovery.telefunc";
 
 
@@ -216,6 +230,8 @@ const requestedOrderNo = (typeof rawOrderNo === "string" ? rawOrderNo : "").trim
 const result = ref<PublicOrder | null>(null);
 const error = ref<string | null>(null);
 const resumingPayment = ref(false);
+const cancelDialogOpen = ref(false);
+const cancellingOrder = ref(false);
 const guestGroups = ref<GuestGroup[]>([]);
 const orderSidebar = ref<HTMLElement | null>(null);
 const sidebarHeight = ref<number | null>(null);
@@ -430,6 +446,22 @@ async function resumePayment() {
     toast.error(userErrorMessage(cause, messages.value.guestOrders.payment.resumeFailed));
   } finally {
     resumingPayment.value = false;
+  }
+}
+
+
+async function confirmCancelOrder() {
+  if (!result.value || cancellingOrder.value || !activeQuery.value) return;
+  cancellingOrder.value = true;
+  try {
+    await runTelefunc(() => onCancelOrder(activeQuery.value!), { notifyError: false });
+    cancelDialogOpen.value = false;
+    toast.success(messages.value.guestOrders.cancel.success);
+    await queryOrder(activeQuery.value);
+  } catch (cause) {
+    toast.error(userErrorMessage(cause, messages.value.guestOrders.cancel.failed));
+  } finally {
+    cancellingOrder.value = false;
   }
 }
 

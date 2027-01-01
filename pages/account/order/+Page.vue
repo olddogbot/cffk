@@ -52,12 +52,25 @@
               <div v-if="result.skuName" class="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground"><span>{{ messages.accountOrders.detail.sku }}</span><Badge variant="outline" class="font-normal">{{ result.skuName }}</Badge></div>
             </CardHeader>
             <CardContent class="flex flex-col gap-6 pt-6 text-sm"><dl class="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4"><div><dt class="text-xs text-muted-foreground">{{ messages.accountOrders.detail.quantity }}</dt><dd class="mt-1 font-medium">{{ result.quantity }}</dd></div><div><dt class="text-xs text-muted-foreground">{{ messages.accountOrders.detail.amount }}</dt><dd class="mt-1 font-medium">{{ result.amount }}<CurrencyHint :currency="result.currency" /></dd></div><div><dt class="text-xs text-muted-foreground">{{ messages.accountOrders.detail.paymentStatus }}</dt><dd class="mt-1 font-medium">{{ paymentStatusLabel(result.paymentStatus) }}</dd></div><div><dt class="text-xs text-muted-foreground">{{ messages.accountOrders.detail.deliveryStatus }}</dt><dd class="mt-1 font-medium">{{ deliveryStatusLabel(result.deliveryStatus) }}</dd></div></dl><div v-if="result.deliveries.length" class="min-w-0 border-t pt-6"><p class="mb-3 font-medium">{{ messages.accountOrders.detail.deliveryContents }}</p><pre class="max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-muted/50 p-4 font-mono text-xs leading-6">{{ result.deliveries.join("\n") }}</pre></div><Alert v-else-if="result.paymentStatus === 'PAID'"><AlertTitle>{{ messages.accountOrders.detail.awaitingDeliveryTitle }}</AlertTitle><AlertDescription>{{ messages.accountOrders.detail.awaitingDeliveryDescription }}</AlertDescription></Alert></CardContent>
-            <CardFooter v-if="result.paymentStatus === 'UNPAID'" class="justify-end border-t pt-5"><Button v-if="isFaceToFacePayment" as-child><a :href="`/checkout?orderNo=${encodeURIComponent(result.orderNo)}`">{{ messages.accountOrders.payment.goToPayment }}</a></Button><Button v-else :disabled="resumingPayment" @click="resumePayment">{{ resumingPayment ? messages.accountOrders.payment.generating : messages.accountOrders.payment.resume }}</Button></CardFooter>
+            <CardFooter v-if="result.paymentStatus === 'UNPAID'" class="justify-end gap-2 border-t pt-5"><Button v-if="result.status === 'PENDING'" type="button" variant="outline" :disabled="cancellingOrder" @click="cancelDialogOpen = true">{{ messages.accountOrders.cancel.action }}</Button><Button v-if="isFaceToFacePayment" as-child><a :href="`/checkout?orderNo=${encodeURIComponent(result.orderNo)}`">{{ messages.accountOrders.payment.goToPayment }}</a></Button><Button v-else :disabled="resumingPayment" @click="resumePayment">{{ resumingPayment ? messages.accountOrders.payment.generating : messages.accountOrders.payment.resume }}</Button></CardFooter>
           </Card>
           <Card v-else class="h-full w-full lg:flex lg:flex-col"><CardHeader class="border-b"><CardDescription>{{ messages.accountOrders.list.eyebrow }}</CardDescription><CardTitle class="text-xl">{{ messages.accountOrders.list.title }}</CardTitle><p class="text-sm leading-6 text-muted-foreground">{{ messages.accountOrders.list.description }}</p></CardHeader><CardContent v-if="loading" class="p-6 text-sm text-muted-foreground">{{ messages.accountOrders.list.loading }}</CardContent><CardContent v-else-if="loadError" class="p-6"><Alert variant="destructive"><AlertTitle>{{ messages.accountOrders.list.loadFailed }}</AlertTitle><AlertDescription>{{ loadError }}</AlertDescription></Alert><Button class="mt-4" type="button" variant="outline" size="sm" @click="loadOrders">{{ messages.accountOrders.list.reload }}</Button></CardContent><CardContent v-else-if="orders.length" class="min-h-0 flex-1 overflow-hidden p-0"><OrderList :groups="[{ key: 'account', orders }]" :on-select="item => openOrder(item as AccountOrderSummary)" :status-label="statusLabel" :status-variant="statusVariant" /></CardContent><CardContent v-else class="flex-1 p-6 text-sm text-muted-foreground">{{ messages.accountOrders.list.empty }}</CardContent><CardFooter v-if="orders.length && truncated" class="border-t pt-4 text-xs text-muted-foreground">{{ t(messages.accountOrders.list.truncated, { limit: 50 }) }}</CardFooter></Card>
         </section>
       </div>
     </section>
+
+    <Dialog v-model:open="cancelDialogOpen">
+      <DialogContent :close-label="messages.common.close">
+        <DialogHeader>
+          <DialogTitle>{{ messages.accountOrders.cancel.title }}</DialogTitle>
+          <DialogDescription>{{ messages.accountOrders.cancel.description }}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose as-child><Button type="button" variant="outline" :disabled="cancellingOrder">{{ messages.accountOrders.cancel.keep }}</Button></DialogClose>
+          <Button type="button" variant="destructive" :disabled="cancellingOrder" @click="confirmCancelOrder">{{ cancellingOrder ? messages.accountOrders.cancel.cancelling : messages.accountOrders.cancel.confirm }}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </main>
 </template>
 
@@ -74,13 +87,14 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { runTelefunc, userErrorMessage } from "@/lib/telefunc-client";
 import { cacheQrPayment } from "@/lib/payment-utils";
 import CurrencyHint from "@/components/storefront/CurrencyHint.vue";
 import { useStorefrontPreferences } from "@/lib/storefront-preferences";
-import { onListAccountOrders, onQueryOrder, onResumeOrderPayment, type AccountOrderSummary, type PublicOrder } from "@/server/order/public.telefunc";
+import { onCancelOrder, onListAccountOrders, onQueryOrder, onResumeOrderPayment, type AccountOrderSummary, type PublicOrder } from "@/server/order/public.telefunc";
 
 const { messages, t } = useStorefrontPreferences();
 const pageContext = usePageContext();
@@ -92,6 +106,8 @@ const loadError = ref<string | null>(null);
 const truncated = ref(false);
 const result = ref<PublicOrder | null>(null);
 const resumingPayment = ref(false);
+const cancelDialogOpen = ref(false);
+const cancellingOrder = ref(false);
 
 const activeOrderNo = ref("");
 const orderNoInput = ref(requestedOrderNo);
@@ -149,6 +165,21 @@ async function resumePayment() {
     if (payment.payment?.mode === "qr") { cacheQrPayment(payment); window.location.assign(`/checkout?orderNo=${encodeURIComponent(payment.orderNo)}`); return; }
     toast.error(messages.value.accountOrders.payment.generateFailed);
   } catch (cause) { toast.error(userErrorMessage(cause, messages.value.accountOrders.payment.resumeFailed)); } finally { resumingPayment.value = false; }
+}
+async function confirmCancelOrder() {
+  if (!result.value || cancellingOrder.value || !activeOrderNo.value) return;
+  cancellingOrder.value = true;
+  try {
+    await runTelefunc(() => onCancelOrder({ orderNo: activeOrderNo.value }), { notifyError: false });
+    cancelDialogOpen.value = false;
+    toast.success(messages.value.accountOrders.cancel.success);
+    await queryOrder(activeOrderNo.value);
+    await loadOrders();
+  } catch (cause) {
+    toast.error(userErrorMessage(cause, messages.value.accountOrders.cancel.failed));
+  } finally {
+    cancellingOrder.value = false;
+  }
 }
 function statusLabel(status: string) { return ({ PENDING: messages.value.accountOrders.status.pending, PAID: messages.value.accountOrders.status.paid, DELIVERED: messages.value.accountOrders.status.delivered, CLOSED: messages.value.accountOrders.status.closed, FAILED: messages.value.accountOrders.status.failed } as Record<string, string>)[status] ?? status; }
 function paymentStatusLabel(status: PublicOrder["paymentStatus"]) { return { UNPAID: messages.value.accountOrders.paymentStatus.unpaid, PAID: messages.value.accountOrders.paymentStatus.paid, FAILED: messages.value.accountOrders.paymentStatus.failed }[status]; }
